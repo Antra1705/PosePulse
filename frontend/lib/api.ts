@@ -181,7 +181,7 @@ export async function sendCoachEvent(
     const res = await fetch(`${API_BASE}/api/coach/event`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event, exercise, metrics: {} }),
+      body: JSON.stringify({ event, exercise }),
     });
 
     if (!res.ok) return { text: null, audio: null };

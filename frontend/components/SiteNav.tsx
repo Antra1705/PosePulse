@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Logo from "./Logo";
-import { ArrowRight, Close, Github, Menu } from "./Icons";
+import { Close, Github, Menu } from "./Icons";
 
 const LINKS = [
-  { href: "#how", label: "How it works" },
-  { href: "#features", label: "Features" },
-  { href: "#exercises", label: "Exercises" },
+  { href: "#track", label: "How it works" },
+  { href: "#squat", label: "Exercises" },
+  { href: "#coach", label: "Coaching" },
   { href: "#faq", label: "FAQ" },
 ];
 
@@ -62,9 +62,8 @@ export default function SiteNav() {
           >
             <Github size={18} />
           </a>
-          <Link href="/coach" className="btn-primary btn-sm nav-cta">
+          <Link href="/coach" className="btn btn--primary btn--sm nav-cta">
             Start a workout
-            <ArrowRight size={15} />
           </Link>
           <button
             type="button"
@@ -85,9 +84,8 @@ export default function SiteNav() {
             {l.label}
           </a>
         ))}
-        <Link href="/coach" className="btn-primary btn-block" onClick={() => setOpen(false)}>
+        <Link href="/coach" className="btn btn--primary btn--block" onClick={() => setOpen(false)}>
           Start a workout
-          <ArrowRight size={16} />
         </Link>
       </div>
     </header>

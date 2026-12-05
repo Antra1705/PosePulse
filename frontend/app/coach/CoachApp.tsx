@@ -5,79 +5,73 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import {
   type CoachMessage,
   type HistoryRow,
-  type Metrics,
   type User,
   clearSession,
   fetchHistory,
   loadSession,
   sendCoachEvent,
 } from "../../lib/api";
-import {
-  Camera,
-  Logout,
-  Play,
-  Stop,
-  Waveform,
-} from "../../components/Icons";
+import { Logout, Play, Retry, Spinner, Volume, VolumeOff } from "../../components/Icons";
 import Logo from "../../components/Logo";
 import LoginWall from "./LoginWall";
-import PoseStage from "./PoseStage";
+import PoseStage, { type BodyGroup, type HudItem, type Tone } from "./PoseStage";
+import { useCoachAudio } from "./useCoachAudio";
 import { EMPTY_PROGRESS, useWorkoutStream } from "./useWorkoutStream";
 
 const EXERCISES = [
-  "Squats",
-  "Push-ups",
-  "Biceps Curls (Dumbbell)",
-  "Shoulder Press",
-  "Lunges",
+  { id: "Squats", label: "Squats", hint: "Side-on" },
+  { id: "Push-ups", label: "Push-ups", hint: "Side-on" },
+  { id: "Biceps Curls (Dumbbell)", label: "Biceps curls", hint: "Facing camera" },
+  { id: "Shoulder Press", label: "Shoulder press", hint: "Facing camera" },
+  { id: "Lunges", label: "Lunges", hint: "Side-on" },
 ] as const;
 
-type Exercise = (typeof EXERCISES)[number];
+type Exercise = (typeof EXERCISES)[number]["id"];
 
 interface MetricField {
   key: string;
   label: string;
   suffix?: string;
+  /** body parts this check covers: they turn green / red on the skeleton */
+  groups?: BodyGroup[];
 }
 
 const METRIC_LABELS: Record<Exercise, MetricField[]> = {
   Squats: [
     { key: "knee_angle", label: "Knee angle", suffix: "°" },
     { key: "back_angle", label: "Back angle", suffix: "°" },
-    { key: "depth_status", label: "Depth" },
+    { key: "depth_status", label: "Depth", groups: ["legs"] },
   ],
   "Push-ups": [
     { key: "elbow_angle", label: "Elbow angle", suffix: "°" },
-    { key: "body_alignment", label: "Alignment" },
-    { key: "hip_status", label: "Hips" },
+    { key: "body_alignment", label: "Alignment", groups: ["torso", "legs"] },
+    { key: "hip_status", label: "Hips", groups: ["torso"] },
   ],
   "Biceps Curls (Dumbbell)": [
     { key: "elbow_angle", label: "Elbow angle", suffix: "°" },
-    { key: "shoulder_status", label: "Elbow position" },
-    { key: "swing_status", label: "Swing" },
+    { key: "shoulder_status", label: "Elbow position", groups: ["arms"] },
+    { key: "swing_status", label: "Swing", groups: ["torso"] },
   ],
   "Shoulder Press": [
     { key: "elbow_angle", label: "Elbow angle", suffix: "°" },
-    { key: "extension_status", label: "Extension" },
-    { key: "back_arch_status", label: "Back arch" },
+    { key: "extension_status", label: "Extension", groups: ["arms"] },
+    { key: "back_arch_status", label: "Back arch", groups: ["torso"] },
   ],
   Lunges: [
     { key: "front_knee_angle", label: "Front knee", suffix: "°" },
     { key: "torso_angle", label: "Torso angle", suffix: "°" },
-    { key: "balance_status", label: "Balance" },
+    { key: "balance_status", label: "Balance", groups: ["legs", "torso"] },
   ],
 };
 
 const GOOD = new Set([
-  "GOOD DEPTH", "STANDING", "Straight", "LEVEL", "STABLE", "NO SWING",
-  "FULL EXTENSION", "Neutral", "BALANCED",
+  "GOOD DEPTH", "Straight", "LEVEL", "STABLE", "NO SWING", "FULL EXTENSION", "Neutral", "BALANCED",
 ]);
 const BAD = new Set([
-  "TOO HIGH", "Poor Form", "SAGGING", "PIKED UP", "ELBOW DRIFTING", "SWINGING",
-  "Excessive Arch", "OFF BALANCE",
+  "TOO HIGH", "Poor Form", "SAGGING", "PIKED UP", "ELBOW DRIFTING", "SWINGING", "Excessive Arch", "OFF BALANCE",
 ]);
 
-function tone(value: unknown): "good" | "bad" | "neutral" {
+function tone(value: unknown): Tone {
   if (typeof value !== "string") return "neutral";
   if (GOOD.has(value)) return "good";
   if (BAD.has(value)) return "bad";
@@ -104,21 +98,45 @@ function subscribeNoop() {
   return () => {};
 }
 
-function useCoachAudio() {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+function clampCount(value: string, delta: number) {
+  const n = Math.floor(Number(value));
+  const base = Number.isFinite(n) ? n : 1;
+  return String(Math.min(50, Math.max(1, base + delta)));
+}
 
-  return useCallback((audio: string | null | undefined) => {
-    if (!audio) return;
-
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-
-    const el = new Audio(`data:audio/mp3;base64,${audio}`);
-    audioRef.current = el;
-    void el.play().catch(() => undefined);
-  }, []);
+function Stepper({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="stepper">
+        <button type="button" aria-label={`Fewer ${label.toLowerCase()}`} onClick={() => onChange(clampCount(value, -1))}>
+          −
+        </button>
+        <input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={50}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <button type="button" aria-label={`More ${label.toLowerCase()}`} onClick={() => onChange(clampCount(value, 1))}>
+          +
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function CoachApp() {
@@ -137,7 +155,6 @@ export default function CoachApp() {
   const [coach, setCoach] = useState<CoachMessage | null>(null);
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [repFlash, setRepFlash] = useState(0);
   const [lastSummary, setLastSummary] = useState<{
     exercise: string;
     reps: number;
@@ -145,20 +162,19 @@ export default function CoachApp() {
     seconds: number;
   } | null>(null);
 
-  const playAudio = useCoachAudio();
+  const audio = useCoachAudio();
+  const playAudio = audio.play;
   const startedAtRef = useRef<number>(0);
 
   const onCoach = useCallback(
     (msg: CoachMessage) => {
       if (msg.text) setCoach(msg);
-      playAudio(msg.audio);
+      void playAudio(msg.audio);
     },
     [playAudio],
   );
 
-  const onRep = useCallback(() => setRepFlash((n) => n + 1), []);
-
-  const stream = useWorkoutStream({ onCoach, onRep });
+  const stream = useWorkoutStream({ onCoach });
   const { status, progress, metrics } = stream;
 
   const active = status === "camera" || status === "connecting" || status === "live";
@@ -188,10 +204,25 @@ export default function CoachApp() {
   // Auto-finish when the server says the plan is complete.
   useEffect(() => {
     if (progress.workout_complete && status === "live") {
-      void endWorkout(true);
+      void endWorkout();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress.workout_complete, status]);
+
+  // Esc ends the workout, like closing a fullscreen player.
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") void endWorkout();
+    };
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   function handleLogout() {
     stream.stop("idle");
@@ -204,6 +235,9 @@ export default function CoachApp() {
 
   async function startWorkout() {
     if (!user) return;
+
+    // Must run inside the click: lets cues play later on iOS.
+    audio.unlock();
 
     const nextSets = Math.floor(Number(sets));
     const nextReps = Math.floor(Number(reps));
@@ -228,10 +262,10 @@ export default function CoachApp() {
 
     const intro = await sendCoachEvent("workout_started", exercise);
     if (intro.text) setCoach(intro);
-    playAudio(intro.audio);
+    void playAudio(intro.audio);
   }
 
-  async function endWorkout(completed = false) {
+  async function endWorkout() {
     const snapshot = { ...progress };
     const seconds = Math.max(0, Math.round((Date.now() - startedAtRef.current) / 1000));
     const currentExercise = exercise;
@@ -246,11 +280,11 @@ export default function CoachApp() {
     });
 
     if (user) {
-      if (!completed) {
-        const outro = await sendCoachEvent("workout_completed", currentExercise);
-        if (outro.text) setCoach(outro);
-        playAudio(outro.audio);
-      }
+      // The closing line always comes over HTTP: the stream is already
+      // closed, so a cue pushed over the socket would never arrive.
+      const outro = await sendCoachEvent("workout_completed", currentExercise);
+      if (outro.text) setCoach(outro);
+      void playAudio(outro.audio);
       await refreshHistory(user.user_id);
     }
   }
@@ -258,6 +292,7 @@ export default function CoachApp() {
   if (!hydrated) {
     return (
       <div className="page-loading" role="status">
+        <Spinner size={22} />
         <span>Loading session…</span>
       </div>
     );
@@ -268,377 +303,223 @@ export default function CoachApp() {
   }
 
   const fields = METRIC_LABELS[exercise];
-  const hud = fields.map((f) => {
+  const hud: HudItem[] = fields.map((f) => {
     const raw = metrics[f.key];
     const isText = typeof raw === "string";
     return {
       label: f.label,
-      value: raw == null ? "—" : isText ? prettyStatus(String(raw)) : `${raw}${f.suffix ?? ""}`,
+      value: raw == null ? "…" : isText ? prettyStatus(String(raw)) : `${raw}${f.suffix ?? ""}`,
       tone: tone(raw),
       isText,
     };
   });
 
-  const ringTotal = Math.max(1, progress.reps_per_set);
-  const ringPct = Math.min(1, progress.current_set_reps / ringTotal);
-  const circumference = 2 * Math.PI * 42;
+  // Colour each body part by the checks that cover it; a failing check wins.
+  const groupTones: Partial<Record<BodyGroup, Tone>> = {};
+  fields.forEach((f, i) => {
+    for (const g of f.groups ?? []) {
+      const t = hud[i].tone;
+      if (t === "bad" || (t === "good" && groupTones[g] !== "bad")) groupTones[g] = t;
+    }
+  });
 
   return (
-    <>
-      <div className="ambient ambient--app" aria-hidden="true" />
+    <div className="app">
+      <header className="app-bar">
+        <Logo />
+        <div className="app-bar-right">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={audio.toggleMute}
+            aria-pressed={audio.muted}
+            aria-label={audio.muted ? "Unmute coach" : "Mute coach"}
+            title={audio.muted ? "Unmute coach" : "Mute coach"}
+          >
+            {audio.muted ? <VolumeOff size={20} /> : <Volume size={20} />}
+          </button>
+          <span className="user-chip">
+            <span className="user-avatar" aria-hidden="true">
+              {user.username.charAt(0).toUpperCase()}
+            </span>
+            {user.username}
+          </span>
+          <button type="button" className="icon-btn" onClick={handleLogout} aria-label="Log out" title="Log out">
+            <Logout size={20} />
+          </button>
+        </div>
+      </header>
 
-      <div className={`coach-shell ${active ? "coach-shell--active" : ""}`}>
-        <aside className="coach-sidebar" aria-label="Workout controls">
-          <div className="sidebar-brand">
-            <Logo />
-          </div>
-
-          <div className="sidebar-user">
-            <div className="sidebar-user-name">
-              <span>Signed in as</span>
-              <strong>{user.username}</strong>
+      <main id="main" className="app-main">
+        {stream.error && !active && (
+          <div className="alert" role="alert">
+            <div>
+              <strong>The workout stopped.</strong>
+              <p>{stream.error}</p>
             </div>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={handleLogout}
-              aria-label="Log out"
-              title="Log out"
-            >
-              <Logout size={18} />
+            <button type="button" className="btn btn--primary" onClick={() => void startWorkout()}>
+              <Retry size={16} /> Retry
             </button>
           </div>
+        )}
 
-          <hr className="sidebar-divider" />
-
-          <section aria-labelledby="plan-title">
-            <p id="plan-title" className="sidebar-section-title">
-              Workout plan
-            </p>
-
-            {!active ? (
-              <div className="form-stack">
-                <div className="field">
-                  <label htmlFor="exercise">Exercise</label>
-                  <select
-                    id="exercise"
-                    value={exercise}
-                    onChange={(e) => setExercise(e.target.value as Exercise)}
-                  >
-                    {EXERCISES.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field-row">
-                  <div className="field">
-                    <label htmlFor="sets">Sets</label>
-                    <input
-                      id="sets"
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={50}
-                      value={sets}
-                      onChange={(e) => {
-                        setSets(e.target.value);
-                        setPlanError(null);
-                      }}
-                    />
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor="reps">Reps / set</label>
-                    <input
-                      id="reps"
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={50}
-                      value={reps}
-                      onChange={(e) => {
-                        setReps(e.target.value);
-                        setPlanError(null);
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {planError && (
-                  <p className="field-error" role="alert">
-                    {planError}
-                  </p>
-                )}
-
-                <button
-                  type="button"
-                  className="btn-primary btn-block"
-                  onClick={() => void startWorkout()}
-                >
-                  <Play size={16} />
-                  Start workout
-                </button>
+        {lastSummary && !active && (
+          <section className="summary" aria-label="Last workout summary">
+            <div className="summary-head">
+              <span className="eyebrow">Workout complete</span>
+              <h2>{lastSummary.exercise}</h2>
+              {coach?.text && <p className="summary-quote">“{coach.text}”</p>}
+            </div>
+            <dl className="summary-stats">
+              <div>
+                <dt>Reps</dt>
+                <dd>{lastSummary.reps}</dd>
               </div>
-            ) : (
-              <div className="form-stack">
-                <div className="plan-summary">
-                  <strong>{exercise}</strong>
-                  <span>
-                    {progress.target_sets} sets × {progress.reps_per_set} reps
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn-danger btn-block"
-                  onClick={() => void endWorkout(false)}
-                >
-                  <Stop size={16} />
-                  End workout
-                </button>
+              <div>
+                <dt>Sets</dt>
+                <dd>{lastSummary.sets}</dd>
               </div>
+              <div>
+                <dt>Time</dt>
+                <dd>{formatSeconds(lastSummary.seconds)}</dd>
+              </div>
+            </dl>
+          </section>
+        )}
+
+        <div className="setup">
+          <section className="panel plan" aria-labelledby="plan-title">
+            <span className="eyebrow">Live coach</span>
+            <h1 id="plan-title">
+              Plan your <em>set.</em>
+            </h1>
+
+            <fieldset className="exercise-pick">
+              <legend>Exercise</legend>
+              {EXERCISES.map((ex) => (
+                <label key={ex.id} className="exercise-option">
+                  <input
+                    type="radio"
+                    name="exercise"
+                    value={ex.id}
+                    checked={exercise === ex.id}
+                    onChange={() => setExercise(ex.id)}
+                  />
+                  <span className="exercise-name">{ex.label}</span>
+                  <span className="exercise-hint">{ex.hint}</span>
+                </label>
+              ))}
+            </fieldset>
+
+            <div className="field-row">
+              <Stepper
+                id="sets"
+                label="Sets"
+                value={sets}
+                onChange={(v) => {
+                  setSets(v);
+                  setPlanError(null);
+                }}
+              />
+              <Stepper
+                id="reps"
+                label="Reps per set"
+                value={reps}
+                onChange={(v) => {
+                  setReps(v);
+                  setPlanError(null);
+                }}
+              />
+            </div>
+
+            {planError && (
+              <p className="field-error" role="alert">
+                {planError}
+              </p>
             )}
+
+            <button type="button" className="btn btn--primary btn--lg btn--block" onClick={() => void startWorkout()}>
+              <Play size={18} /> Start workout
+            </button>
+
+            <ul className="tips">
+              <li>
+                <strong>Framing</strong> Stand 2 to 3 m back so your head and feet are both visible. The
+                countdown starts once they are.
+              </li>
+              <li>
+                <strong>Sound</strong> Turn your volume up to hear the coach. You can mute it any time.
+              </li>
+              <li>
+                <strong>Privacy</strong> Video is analysed live and never stored.
+              </li>
+            </ul>
           </section>
 
-          {active && (
-            <>
-              <hr className="sidebar-divider" />
-              <section aria-labelledby="progress-title">
-                <p id="progress-title" className="sidebar-section-title">
-                  Progress
-                </p>
-
-                <div className="progress-block">
-                  <div
-                    className="ring"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={ringTotal}
-                    aria-valuenow={progress.current_set_reps}
-                    aria-label="Reps in current set"
-                  >
-                    <svg viewBox="0 0 96 96" aria-hidden="true">
-                      <circle className="ring-track" cx="48" cy="48" r="42" />
-                      <circle
-                        className={`ring-fill ${progress.workout_complete ? "ring-fill--done" : ""}`}
-                        cx="48"
-                        cy="48"
-                        r="42"
-                        strokeDasharray={circumference}
-                        strokeDashoffset={circumference * (1 - ringPct)}
-                      />
-                    </svg>
-                    <div className="ring-center">
-                      <strong>{progress.current_set_reps}</strong>
-                      <span>of {progress.reps_per_set}</span>
-                    </div>
-                  </div>
-
-                  <div className="progress-list">
-                    <div className="progress-metric">
-                      <span className="label">Total reps</span>
-                      <span className="value accent">{progress.total_reps}</span>
-                    </div>
-                    <div className="progress-metric">
-                      <span className="label">Sets done</span>
-                      <span className="value">
-                        {progress.sets_completed} / {progress.target_sets}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <hr className="sidebar-divider" />
-              <section aria-labelledby="metrics-title">
-                <p id="metrics-title" className="sidebar-section-title">
-                  Form metrics
-                </p>
-                <div className="progress-list">
-                  {hud.map((h) => (
-                    <div key={h.label} className="progress-metric">
-                      <span className="label">{h.label}</span>
-                      <span
-                        className={`value ${h.isText ? "value--text" : ""} ${
-                          h.tone === "good" ? "value--good" : h.tone === "bad" ? "value--bad" : ""
-                        }`.trim()}
-                      >
-                        {h.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </>
-          )}
-
-          <div className="sidebar-foot">
-            <Link href="/" className="btn-ghost btn-sm">
-              ← Back to home
-            </Link>
-          </div>
-        </aside>
-
-        <main id="main" className="coach-main">
-          <div className="coach-topbar">
-            <div>
-              <h2>Live coach</h2>
-              <p className="subtitle">Real-time pose detection with spoken form corrections</p>
+          <section className="panel history" aria-labelledby="history-title">
+            <div className="history-head">
+              <h2 id="history-title">Workout history</h2>
+              {historyLoading && <span>Refreshing…</span>}
             </div>
 
-            <div className="pill-row" aria-live="polite">
-              {status === "live" && (
-                <span className="pill pill--live">
-                  <span className="dot" aria-hidden="true" /> Live
-                </span>
-              )}
-              {(status === "camera" || status === "connecting") && (
-                <span className="pill pill--warn">
-                  <span className="dot" aria-hidden="true" />
-                  {status === "camera" ? "Starting camera" : "Connecting"}
-                </span>
-              )}
-              {status === "error" && (
-                <span className="pill pill--bad">
-                  <span className="dot" aria-hidden="true" /> Disconnected
-                </span>
-              )}
-              {!active && status !== "error" && (
-                <span className="pill">
-                  <span className="dot" aria-hidden="true" /> Ready
-                </span>
-              )}
-            </div>
-          </div>
-
-          {coach?.text && (
-            <div className="coach-banner" role="status" aria-live="polite">
-              <span className="who">
-                <Waveform size={14} /> Coach
-              </span>
-              <span>{coach.text}</span>
-            </div>
-          )}
-
-          {stream.error && (
-            <div className="alert" role="alert">
-              <div>
-                <strong>Something went wrong. </strong>
-                {stream.error}
-              </div>
-            </div>
-          )}
-
-          {active || status === "error" ? (
-            <PoseStage
-              videoRef={stream.videoRef}
-              poseRef={stream.poseRef}
-              status={status}
-              poseDetected={stream.poseDetected}
-              stats={stream.stats}
-              hud={hud}
-              repFlash={repFlash}
-              metrics={metrics as Metrics}
-            />
-          ) : (
-            <>
-              {lastSummary && (
-                <div className="summary-card" aria-label="Last workout summary">
-                  <div>
-                    <span>Last workout</span>
-                    <strong style={{ fontSize: 20 }}>{lastSummary.exercise}</strong>
-                  </div>
-                  <div>
-                    <span>Reps</span>
-                    <strong>{lastSummary.reps}</strong>
-                  </div>
-                  <div>
-                    <span>Sets</span>
-                    <strong>{lastSummary.sets}</strong>
-                  </div>
-                  <div>
-                    <span>Time</span>
-                    <strong>{formatSeconds(lastSummary.seconds)}</strong>
-                  </div>
-                </div>
-              )}
-
-              <div className="empty-stage">
-                <span className="icon-tile">
-                  <Camera size={20} />
-                </span>
-                <h3>Set your workout plan</h3>
-                <p>
-                  Choose an exercise, sets and reps in the sidebar, then press Start workout to
-                  turn on the camera and the AI coach.
-                </p>
-                <ul className="empty-tips">
-                  <li>
-                    <span>Framing</span>
-                    Stand 2–3 m back so your whole body is visible.
-                  </li>
-                  <li>
-                    <span>Angle</span>
-                    Side-on works best for squats, push-ups and lunges.
-                  </li>
-                  <li>
-                    <span>Sound</span>
-                    Turn your volume up to hear the coach&apos;s cues.
-                  </li>
-                </ul>
-              </div>
-            </>
-          )}
-
-          <div className="section-heading">
-            <h3>Workout history</h3>
-            {historyLoading && <span>Refreshing…</span>}
-          </div>
-
-          {history === null ? (
-            <div className="history-empty">Loading your history…</div>
-          ) : history.length === 0 ? (
-            <div className="history-empty">
-              No workouts yet. Finish a set and it will show up here.
-            </div>
-          ) : (
-            <div className="table-wrap">
-              <table className="history-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Exercise</th>
-                    <th scope="col">Date</th>
-                    <th scope="col" className="num">
-                      Reps
-                    </th>
-                    <th scope="col" className="num">
-                      Sets
-                    </th>
-                    <th scope="col" className="num">
-                      Time
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.map((row) => (
-                    <tr key={`${row.exercise}-${row.date}`}>
-                      <td>{row.exercise}</td>
-                      <td>{formatDate(row.date)}</td>
-                      <td className="num">{row.reps}</td>
-                      <td className="num">{row.sets}</td>
-                      <td className="num">{formatSeconds(row.time)}</td>
+            {history === null ? (
+              <p className="history-empty">Loading your history…</p>
+            ) : history.length === 0 ? (
+              <p className="history-empty">No workouts yet. Finish a set and it will show up here.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="history-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Exercise</th>
+                      <th scope="col">Date</th>
+                      <th scope="col" className="num">Reps</th>
+                      <th scope="col" className="num">Sets</th>
+                      <th scope="col" className="num">Time</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </main>
-      </div>
-    </>
+                  </thead>
+                  <tbody>
+                    {history.map((row, i) => (
+                      <tr key={`${row.exercise}-${row.date}-${i}`}>
+                        <td>{row.exercise}</td>
+                        <td>{formatDate(row.date)}</td>
+                        <td className="num">{row.reps}</td>
+                        <td className="num">{row.sets}</td>
+                        <td className="num">{formatSeconds(row.time)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <Link href="/" className="history-back">
+              Back to home
+            </Link>
+          </section>
+        </div>
+      </main>
+
+      {active && (
+        <PoseStage
+          videoRef={stream.videoRef}
+          poseRef={stream.poseRef}
+          status={status}
+          poseDetected={stream.poseDetected}
+          stats={stream.stats}
+          exercise={EXERCISES.find((e) => e.id === exercise)?.label ?? exercise}
+          progress={progress}
+          hud={hud}
+          groupTones={groupTones}
+          caption={coach?.text ?? null}
+          muted={audio.muted}
+          soundBlocked={audio.blocked}
+          onToggleMute={audio.toggleMute}
+          onEnableSound={audio.enable}
+          onEnd={() => void endWorkout()}
+        />
+      )}
+    </div>
   );
 }
 

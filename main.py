@@ -30,7 +30,18 @@ log = logging.getLogger("posepulse")
 STARTED_AT = time.time()
 
 
-def _build_voice_pipeline():
+# Coach events the frontend may request over HTTP. Everything else (set
+# completion, form checks) is decided server-side inside the workout stream.
+CLIENT_COACH_EVENTS = {"workout_started", "workout_completed"}
+
+
+def _build_voice_factory():
+    """Return a function that makes a fresh VoicePipeline, or None if voice is off.
+
+    The Groq client and TTS are shared (both are stateless and thread-safe);
+    each session gets its own pipeline so one user's cooldown and LLM history
+    never affect another's.
+    """
     api_key = os.environ.get("GROQ_API_KEY", "").strip()
 
     if not api_key:
@@ -40,16 +51,19 @@ def _build_voice_pipeline():
     try:
         from groq import Groq
 
-        return VoicePipeline(LLMCoach(Groq(api_key=api_key)), TextToSpeech())
+        client = Groq(api_key=api_key)
+        tts = TextToSpeech()
     except Exception:
         log.exception("Could not initialise voice pipeline; continuing without it.")
         return None
+
+    return lambda: VoicePipeline(LLMCoach(client), tts)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    app.state.voice_pipeline = _build_voice_pipeline()
+    app.state.voice_factory = _build_voice_factory()
     app.state.model_ready = False
 
     async def _warm():
@@ -98,7 +112,6 @@ class LoginRequest(BaseModel):
 class CoachEventRequest(BaseModel):
     event: str
     exercise: str
-    metrics: dict = {}
 
 
 def _coach_payload(result):
@@ -124,7 +137,7 @@ def health():
     return {
         "status": "ok",
         "model_ready": bool(getattr(app.state, "model_ready", False)),
-        "voice": app.state.voice_pipeline is not None,
+        "voice": app.state.voice_factory is not None,
         "uptime_s": int(time.time() - STARTED_AT),
     }
 
@@ -168,15 +181,21 @@ def workout_history(user_id: int):
 
 @app.post("/api/coach/event")
 async def coach_event(body: CoachEventRequest):
-    pipeline = app.state.voice_pipeline
+    # Only fixed events reach the LLM, never caller-supplied text, so this
+    # endpoint can't be used as a general-purpose LLM/TTS proxy.
+    if body.event not in CLIENT_COACH_EVENTS:
+        raise HTTPException(status_code=400, detail="Unknown coach event.")
 
-    if pipeline is None:
+    if body.exercise not in EXERCISE_OPTIONS:
+        raise HTTPException(status_code=400, detail="Unknown exercise.")
+
+    factory = app.state.voice_factory
+
+    if factory is None:
         return {"text": None, "audio": None}
 
     # LLM + TTS are blocking network calls — keep them off the event loop.
-    result = await asyncio.to_thread(
-        pipeline.process_event, body.event, body.exercise, body.metrics
-    )
+    result = await asyncio.to_thread(factory().process_event, body.event, body.exercise)
     return _coach_payload(result)
 
 
@@ -221,7 +240,8 @@ async def workout_stream(
         return
 
     session = WorkoutSession(user_id, exercise, sets, reps)
-    pipeline = app.state.voice_pipeline
+    factory = app.state.voice_factory
+    pipeline = factory() if factory is not None else None
 
     coach_task: asyncio.Task | None = None
     seq = 0
@@ -240,6 +260,11 @@ async def workout_stream(
         nonlocal coach_task
 
         if pipeline is None:
+            return
+
+        # The client closes the stream as soon as the plan is complete and
+        # asks for the closing line over HTTP, so a cue here would never arrive.
+        if event == "workout_completed":
             return
 
         busy = coach_task is not None and not coach_task.done()

@@ -1,20 +1,26 @@
 import Link from "next/link";
 
-export function LogoMark({ size = 24 }: { size?: number }) {
+/**
+ * The mark is a "P" drawn as a camera lens on a stand: the ring is what the
+ * coach sees, the dot in the middle is the joint it is tracking.
+ */
+export function LogoMark({ size = 26 }: { size?: number }) {
   return (
-    <span className="logo-mark" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 12h3l2.5-6 4 12 2.5-6H21" />
-      </svg>
-    </span>
+    <svg className="logo-mark" viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
+      <path d="M8.5 29.5V12" stroke="var(--accent)" strokeWidth="4.4" strokeLinecap="round" />
+      <circle cx="16" cy="12" r="7.5" stroke="var(--accent)" strokeWidth="4.4" />
+      <circle cx="16" cy="12" r="2.7" fill="var(--buff)" />
+    </svg>
   );
 }
 
-export default function Logo({ href = "/", size = 24 }: { href?: string; size?: number }) {
+export default function Logo({ href = "/", size = 26 }: { href?: string; size?: number }) {
   return (
     <Link href={href} className="logo" aria-label="PosePulse home">
       <LogoMark size={size} />
-      <span className="logo-word">PosePulse</span>
+      <span className="logo-word">
+        Pose<span>Pulse</span>
+      </span>
     </Link>
   );
 }

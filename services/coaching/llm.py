@@ -1,4 +1,5 @@
 import random
+from collections import deque
 
 from services.config.workout_config import PROMPT
 
@@ -23,13 +24,19 @@ _FALLBACK_LINES = {
 
 
 class LLMCoach:
-    """Generates short spoken coaching lines via Groq (PosePulse prompt)."""
+    """Generates short spoken coaching lines via Groq (PosePulse prompt).
+
+    Create one per workout session: ``history`` is that session's recent
+    exchanges, so it must not be shared between users.
+    """
 
     MODEL = "llama-3.3-70b-versatile"
+    # Recent prompt/reply messages kept as context (5 exchanges).
+    HISTORY_MESSAGES = 10
 
     def __init__(self, groq_client):
         self.client = groq_client
-        self.history = []
+        self.history = deque(maxlen=self.HISTORY_MESSAGES)
         self.system_prompt = PROMPT
 
     def give_feedback(self, event, issue=None):
@@ -40,7 +47,7 @@ class LLMCoach:
 
         messages = [
             {"role": "system", "content": self.system_prompt},
-            *self.history[-10:],
+            *self.history,
             {"role": "user", "content": prompt},
         ]
 
@@ -53,6 +60,7 @@ class LLMCoach:
             text = (response.choices[0].message.content or "").strip().strip('"')
 
             if text:
+                self.history.append({"role": "user", "content": prompt})
                 self.history.append({"role": "assistant", "content": text})
                 return text
         except Exception:

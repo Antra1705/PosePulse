@@ -18,18 +18,6 @@ function base({ size = 20, ...rest }: IconProps) {
   };
 }
 
-export const ArrowRight = (p: IconProps) => (
-  <svg {...base(p)}>
-    <path d="M4 12h16M14 6l6 6-6 6" />
-  </svg>
-);
-
-export const ArrowDown = (p: IconProps) => (
-  <svg {...base(p)}>
-    <path d="M12 4v16M6 14l6 6 6-6" />
-  </svg>
-);
-
 export const Camera = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.1-2h6.4l1.1 2h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
@@ -54,12 +42,6 @@ export const Counter = (p: IconProps) => (
   <svg {...base(p)}>
     <rect x="3.5" y="5" width="17" height="14" rx="2" />
     <path d="M8 9.5v5M12 9.5v5M16 9.5v5M6 14.5l8-5" />
-  </svg>
-);
-
-export const Bolt = (p: IconProps) => (
-  <svg {...base(p)}>
-    <path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12z" />
   </svg>
 );
 
@@ -144,9 +126,23 @@ export const Spinner = (p: IconProps) => (
   </svg>
 );
 
-export const Wifi = (p: IconProps) => (
+export const Volume = (p: IconProps) => (
   <svg {...base(p)}>
-    <path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a10 10 0 0 1 13 0M8.5 16a5.5 5.5 0 0 1 7 0" />
-    <circle cx="12" cy="19" r="1" fill="currentColor" stroke="none" />
+    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+    <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+  </svg>
+);
+
+export const VolumeOff = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+    <path d="m16 9.5 5 5M21 9.5l-5 5" />
+  </svg>
+);
+
+export const Retry = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7" />
+    <path d="M4 4.5v4h4" />
   </svg>
 );

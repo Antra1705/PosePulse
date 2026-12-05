@@ -2,7 +2,11 @@ import time
 
 
 class VoicePipeline:
-    """Turns workout events / form issues into (audio_bytes, text) coach feedback."""
+    """Turns workout events / form issues into (audio_bytes, text) coach feedback.
+
+    Holds per-session state (cooldown, LLM history): create one per workout
+    session rather than sharing one across users.
+    """
 
     COOLDOWN_SECONDS = 5.0
 
@@ -14,9 +18,6 @@ class VoicePipeline:
     def _find_form_issue(self, exercise, metrics):
         if not metrics:
             return None
-
-        if "issue" in metrics:
-            return metrics["issue"]
 
         if exercise == "Squats":
             depth = metrics.get("depth_status", "")
@@ -87,15 +88,12 @@ class VoicePipeline:
                 return None
 
             event = "ongoing_form_check"
-        elif now - self.last_spoken_at < 1.0 and event != "workout_started":
-            # avoid stacking set + workout complete audio back-to-back
-            pass
 
         text = self.llm.give_feedback(event, issue)
-        voice = self.tts.speak(text)
 
         if not text:
             return None
 
+        voice = self.tts.speak(text)
         self.last_spoken_at = now
         return voice, text

@@ -100,6 +100,20 @@ export function useWorkoutStream({ onCoach, onRep }: Options) {
     }
   }, []);
 
+  /** Turn the camera off and detach it from the <video>. */
+  const releaseCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+
+    poseRef.current = { landmarks: null, at: 0 };
+  }, []);
+
   const stop = useCallback(
     (finalStatus: StreamStatus = "ended") => {
       pumpingRef.current = false;
@@ -113,19 +127,10 @@ export function useWorkoutStream({ onCoach, onRep }: Options) {
         wsRef.current = null;
       }
 
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
-
-      poseRef.current = { landmarks: null, at: 0 };
+      releaseCamera();
       setStatus(finalStatus);
     },
-    [clearTimers],
+    [clearTimers, releaseCamera],
   );
 
   // Release camera + socket on unmount.
@@ -288,6 +293,8 @@ export function useWorkoutStream({ onCoach, onRep }: Options) {
 
   const start = useCallback(
     async (user: User, exercise: string, sets: number, reps: number) => {
+      // Never leave a previous attempt's camera or socket running.
+      stop("idle");
       setError(null);
       setMetrics({});
       setPoseDetected(null);
@@ -346,7 +353,7 @@ export function useWorkoutStream({ onCoach, onRep }: Options) {
 
       ws.onerror = () => {
         setError(
-          "Lost connection to the coach server. It may be waking up — try again in a moment.",
+          "Lost connection to the coach server. It may be waking up, so try again in a moment.",
         );
       };
 
@@ -355,6 +362,11 @@ export function useWorkoutStream({ onCoach, onRep }: Options) {
         clearTimers();
 
         if (wsRef.current !== ws) return;
+
+        // The workout can't continue without the server: turn the camera off
+        // rather than leaving it recording behind an error message.
+        wsRef.current = null;
+        releaseCamera();
 
         if (event.code === 4000) {
           setError(event.reason || "The server rejected this workout plan.");
@@ -370,7 +382,7 @@ export function useWorkoutStream({ onCoach, onRep }: Options) {
 
       return true;
     },
-    [clearTimers, handleMessage],
+    [clearTimers, handleMessage, releaseCamera, stop],
   );
 
   return {

@@ -44,14 +44,26 @@ wakes a sleeping free-tier instance before the user reaches the coach.
 
 | Route | What it is |
 | --- | --- |
-| `/` | Landing page: live preview, how it works, features, exercises, FAQ |
+| `/` | Landing page: a 3D coach that acts out each exercise as you scroll, then FAQ |
 | `/coach` | The app: sign in with a name, pick a plan, train with the camera on |
 
 ## Design
 
-Dark, product-first UI: Inter, violet accent (`#8b5cf6` → `#60a5fa`), soft
-glass cards, pill buttons. All tokens live at the top of
-`frontend/app/globals.css`; components only use the variables.
+Palette: Marigold `#E59D2C`, Buff `#F3D58D`, Pearl `#EBDDC5`, Police Blue
+`#2E4365`, Citrine Brown `#8A3B08`, plus green / red for form status only.
+Barlow Condensed (uppercase, italic accents) for headings, numbers and
+buttons, Barlow for text. The logo is a "P" drawn as a camera lens with a
+tracked joint at its centre. Flat buttons, no glows, gradient text or divider
+lines. All tokens live at the top of
+`frontend/app/globals.css`.
+
+The landing page's 3D coach is three.js (`frontend/lib/scene3d.ts`), loaded
+after the page is interactive. It drives any Mixamo-rigged character, in
+T-pose or A-pose. To replace the stand-in (Michelle, from the three.js
+examples): download a character from [mixamo.com](https://www.mixamo.com)
+in T-pose, convert it to `.glb` (for example with Blender's glTF export),
+put it in `frontend/public/models/`, and set
+`NEXT_PUBLIC_COACH_MODEL_URL=/models/<file>.glb`.
 
 ## Setup
 
@@ -81,6 +93,16 @@ npm run dev
 ```
 
 Open <http://localhost:3000>, then **Try it live** → `/coach`.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+Detector, set-tracking and coach tests need only the standard library. The
+API and WebSocket tests also need the backend requirements and are skipped
+without them.
 
 ## Deploy
 
@@ -123,8 +145,3 @@ WebSocket messages (server → client):
 ## Exercises
 
 Squats · Push-ups · Biceps Curls (Dumbbell) · Shoulder Press · Lunges
-
-## Media
-
-Drop a demo clip at `frontend/public/demo.mp4` and the landing page will play
-it; without one it shows a designed preview instead.

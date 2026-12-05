@@ -1,103 +1,93 @@
 import Link from "next/link";
-import SiteNav from "../components/SiteNav";
 import BackendStatus from "../components/BackendStatus";
-import DemoPlayer from "../components/DemoPlayer";
 import Logo from "../components/Logo";
-import PoseIllustration, { type PoseKind } from "../components/PoseIllustration";
-import {
-  ArrowRight,
-  Bolt,
-  Brain,
-  Camera,
-  Counter,
-  Github,
-  History,
-  Linkedin,
-  Mail,
-  Shield,
-  Skeleton,
-  Waveform,
-  Wifi,
-} from "../components/Icons";
+import SiteNav from "../components/SiteNav";
+import Scene3D from "../components/landing/Scene3D";
+import { Github, Linkedin, Mail } from "../components/Icons";
 
-const STEPS = [
+const REPO = "https://github.com/Antra1705/PosePulse";
+
+/** One scroll scene per exercise; the 3D coach acts each one out. */
+const EXERCISES = [
   {
-    n: "01",
-    title: "Allow your camera",
-    desc: "Open the coach, type a name, pick an exercise and your sets × reps. Nothing to install, nothing to wear.",
-    Icon: Camera,
-  },
-  {
+    id: "squat",
     n: "02",
-    title: "We track 33 landmarks",
-    desc: "Each frame goes to the vision server, which finds your joints and measures the angles that matter for the movement.",
-    Icon: Skeleton,
+    name: "Squats",
+    title: <>Depth you can <em>trust.</em></>,
+    lead: "A rep only counts once your knee passes 100°. Stop short and the coach tells you.",
+    metric: "Knee angle",
+    status: "Depth",
+    checks: ["Knee depth", "Back angle", "Lockout"],
   },
   {
+    id: "pushup",
     n: "03",
-    title: "Hear the correction",
-    desc: "Reps are counted automatically. When your form slips, the coach speaks a short, specific cue so you can fix it mid-set.",
-    Icon: Waveform,
+    name: "Push-ups",
+    title: <>One straight line, <em>rep after rep.</em></>,
+    lead: "Elbow depth for the count, hips checked against your shoulders and ankles for sag.",
+    metric: "Elbow angle",
+    status: "Body",
+    checks: ["Elbow angle", "Alignment", "Hip sag"],
+  },
+  {
+    id: "curl",
+    n: "04",
+    name: "Biceps curls",
+    title: <>No swinging <em>allowed.</em></>,
+    lead: "Full range from straight arm to top squeeze, with elbow drift and torso swing flagged.",
+    metric: "Elbow angle",
+    status: "Range",
+    checks: ["Elbow angle", "Torso swing", "Elbow drift"],
+  },
+  {
+    id: "press",
+    n: "05",
+    name: "Shoulder press",
+    title: <>Full lockout, <em>every time.</em></>,
+    lead: "Counted from the rack position to arms straight overhead, with back arch watched the whole way.",
+    metric: "Elbow angle",
+    status: "Extension",
+    checks: ["Extension", "Back arch", "Elbow path"],
+  },
+  {
+    id: "lunge",
+    n: "06",
+    name: "Lunges",
+    title: <>Low, steady, <em>balanced.</em></>,
+    lead: "Front-knee depth for the count and your torso kept stacked over your hips.",
+    metric: "Front knee",
+    status: "Depth",
+    checks: ["Front knee", "Torso angle", "Balance"],
   },
 ];
 
-const FEATURES = [
-  {
-    title: "Live pose detection",
-    desc: "MediaPipe Pose Landmarker on every frame, with the skeleton drawn directly over your own camera feed.",
-    Icon: Skeleton,
-  },
-  {
-    title: "Spoken coaching cues",
-    desc: "An LLM turns the detected issue into a ten-word cue, synthesised to speech and played instantly.",
-    Icon: Waveform,
-  },
-  {
-    title: "Automatic rep counting",
-    desc: "Joint-angle state machines count clean reps only, split them into sets and know when you are done.",
-    Icon: Counter,
-  },
-  {
-    title: "Form-specific metrics",
-    desc: "Knee depth, back angle, hip sag, elbow drift, torso swing. The right numbers for each exercise, live.",
-    Icon: Brain,
-  },
-  {
-    title: "Workout history",
-    desc: "Every completed set is saved per user so you can see reps, sets and time across sessions.",
-    Icon: History,
-  },
-  {
-    title: "Private by design",
-    desc: "Frames are analysed in memory and discarded. No video is ever stored, only your rep counts.",
-    Icon: Shield,
-  },
+const SCENES = [
+  { id: "top", label: "Intro" },
+  { id: "track", label: "Tracking" },
+  ...EXERCISES.map((e) => ({ id: e.id, label: e.name })),
+  { id: "coach", label: "Coaching" },
+  { id: "start", label: "Get started" },
 ];
 
-const EXERCISES: { kind: PoseKind; name: string; checks: string[] }[] = [
-  { kind: "squat", name: "Squats", checks: ["Knee depth", "Back angle", "Lockout"] },
-  { kind: "pushup", name: "Push-ups", checks: ["Elbow angle", "Alignment", "Hip sag"] },
-  { kind: "press", name: "Shoulder Press", checks: ["Extension", "Back arch", "Elbow path"] },
-  { kind: "curl", name: "Biceps Curls", checks: ["Elbow angle", "Torso swing", "Elbow drift"] },
-  { kind: "lunge", name: "Lunges", checks: ["Front knee", "Torso angle", "Balance"] },
-  { kind: "coach", name: "Live Coach", checks: ["Rep counting", "Set tracking", "Voice cues"] },
-];
+const STACK = ["Next.js", "FastAPI", "MediaPipe", "OpenCV", "Groq · Llama 3.3", "gTTS", "SQLite", "three.js"];
 
-const STACK = ["Next.js 16", "FastAPI", "MediaPipe", "OpenCV", "Groq · Llama 3.3", "gTTS", "SQLite"];
-
+/** Each point leads with the figure behind it, scoreboard style. */
 const PERF = [
   {
-    Icon: Wifi,
+    value: "1",
+    unit: "KB / frame",
     title: "Landmarks, not video, come back",
-    desc: "The server returns about 1 KB of joint data per frame. The skeleton is drawn in your browser over your own camera feed, so video never round-trips.",
+    desc: "The server returns about 1 KB of joint data per frame. The skeleton is drawn in your browser over your own camera feed.",
   },
   {
-    Icon: Bolt,
+    value: "1",
+    unit: "frame in flight",
     title: "Adaptive frame rate",
     desc: "The next frame is sent only after the previous one is analysed, so latency adapts to the connection instead of piling up.",
   },
   {
-    Icon: Waveform,
+    value: "0",
+    unit: "waits on voice",
     title: "Coaching never blocks tracking",
     desc: "Voice cues are generated in the background while rep counting keeps running at full speed.",
   },
@@ -114,7 +104,7 @@ const FAQ = [
   },
   {
     q: "Why does the first start take a moment?",
-    a: "The demo backend runs on a free tier that sleeps when idle. This page pings it as soon as you arrive, so it is usually warm by the time you press start. If not, the coach shows a wake-up status instead of failing.",
+    a: "The demo backend runs on a free tier that sleeps when idle. This page pings it as soon as you arrive, so it is usually warm by the time you press start.",
   },
   {
     q: "Which exercises are supported?",
@@ -126,178 +116,143 @@ const FAQ = [
   },
 ];
 
-function SectionHeader({
-  eyebrow,
-  title,
-  desc,
-}: {
-  eyebrow: string;
-  title: React.ReactNode;
-  desc?: string;
-}) {
-  return (
-    <div className="section-header">
-      <span className="eyebrow">{eyebrow}</span>
-      <h2 className="section-title">{title}</h2>
-      {desc && <p className="section-desc">{desc}</p>}
-    </div>
-  );
-}
-
 export default function LandingPage() {
   return (
     <>
-      <div className="ambient" aria-hidden="true" />
       <SiteNav />
 
-      <main id="main">
-        {/* ── HERO ── */}
-        <section className="hero" id="hero">
-          <div className="hero-copy">
+      {/* Mouse shortcut only: the top nav already links every section. */}
+      <div className="rail" data-rail aria-hidden="true">
+        {SCENES.map(({ id, label }) => (
+          <a key={id} href={`#${id}`} title={label} tabIndex={-1} />
+        ))}
+      </div>
+
+      <main id="main" className="scroll-root" data-scroll-root>
+        <Scene3D />
+
+        <section className="scene scene--hero" data-scene="hero" id="top">
+          <div className="scene-card">
             <BackendStatus />
-            <h1 className="hero-title">
-              Real-time form coaching, <span>powered by computer vision.</span>
+            <h1>
+              A coach that sees <em>every rep.</em>
             </h1>
-            <p className="hero-sub">
-              PosePulse watches your reps through your webcam, counts them, and speaks a
-              correction the moment your form slips. No hardware, just a browser.
+            <p className="lead">
+              Real-time form coaching, powered by computer vision. PosePulse tracks your body
+              through your webcam, counts your reps and tells you out loud what to fix, mid-set.
             </p>
             <div className="cta-row">
-              <Link href="/coach" className="btn-primary btn-lg">
+              <Link href="/coach" className="btn btn--primary btn--lg">
                 Start a workout
-                <ArrowRight size={16} />
               </Link>
-              <a href="#how" className="btn-ghost btn-lg">
-                See how it works
+              <a href="#track" className="btn btn--ghost btn--lg">
+                How it works
+              </a>
+            </div>
+            <ul className="hero-stats" aria-label="Key facts">
+              <li><strong>33</strong><span>landmarks per frame</span></li>
+              <li><strong>5</strong><span>exercises</span></li>
+              <li><strong>0</strong><span>installs</span></li>
+            </ul>
+          </div>
+        </section>
+
+        <section className="scene" data-scene="track" id="track">
+          <div className="scene-card">
+            <span className="eyebrow"><b>01</b> Tracking</span>
+            <h2>
+              33 points. <em>Every frame.</em>
+            </h2>
+            <p className="lead">
+              Your camera feed becomes a skeleton in milliseconds. Joint angles are measured live,
+              and video never leaves the analysis step: only the skeleton comes back to your screen.
+            </p>
+          </div>
+        </section>
+
+        {EXERCISES.map((ex) => (
+          <section key={ex.id} className="scene" data-scene={ex.id} id={ex.id}>
+            <div className="scene-card">
+              <span className="eyebrow">
+                <b>{ex.n}</b> {ex.name}
+              </span>
+              <h2>{ex.title}</h2>
+              <p className="lead">{ex.lead}</p>
+              <div className="readout">
+                <div>
+                  <small>{ex.metric}</small>
+                  <b data-angle>0°</b>
+                </div>
+                <div>
+                  <small>{ex.status}</small>
+                  <span className="readout-status" data-status data-tone="base">Ready</span>
+                </div>
+              </div>
+              <ul className="chips" aria-label={`${ex.name} form checks`}>
+                {ex.checks.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ))}
+
+        <section className="scene" data-scene="coach" id="coach">
+          <div className="scene-card">
+            <span className="eyebrow"><b>07</b> Coaching</span>
+            <h2>
+              Hear the fix <em>mid-set.</em>
+            </h2>
+            <p className="lead">
+              When your form slips, the coach speaks a short, specific cue. Fix it, and it tells you
+              that too.
+            </p>
+            <div className="bubble" data-bubble data-tone="bad">
+              <span className="wave" aria-hidden="true">
+                <i /><i /><i /><i />
+              </span>
+              <p data-bubble-text>Chest up, you&apos;re leaning forward.</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="scene scene--final" data-scene="final" id="start">
+          <div className="scene-card">
+            <span className="eyebrow">Ready when you are</span>
+            <h2>
+              Your next set, <em>coached.</em>
+            </h2>
+            <p className="lead">
+              Open the coach, allow your camera, and get your first correction within the first rep.
+            </p>
+            <div className="cta-row">
+              <Link href="/coach" className="btn btn--primary btn--lg">
+                Start a workout
+              </Link>
+              <a href={REPO} target="_blank" rel="noopener noreferrer" className="btn btn--ghost btn--lg">
+                <Github size={16} /> View source
               </a>
             </div>
           </div>
-
-          <div className="hero-stage">
-            <div className="stage-frame">
-              <DemoPlayer />
-            </div>
-          </div>
-
-          <ul className="proof-row" aria-label="Key facts">
-            <li>
-              <strong>33</strong>
-              <span>body landmarks per frame</span>
-            </li>
-            <li>
-              <strong>5</strong>
-              <span>exercises coached</span>
-            </li>
-            <li>
-              <strong>~1 KB</strong>
-              <span>per frame over the wire</span>
-            </li>
-            <li>
-              <strong>0</strong>
-              <span>installs. Runs in your browser</span>
-            </li>
-          </ul>
         </section>
 
-        {/* ── STACK ── */}
-        <section className="stack" aria-label="Built with">
-          <span className="stack-label">Built with</span>
-          <ul className="stack-row">
-            {STACK.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-        </section>
-
-        {/* ── HOW IT WORKS ── */}
-        <section className="section" id="how">
-          <SectionHeader
-            eyebrow="How it works"
-            title="Three steps to better reps"
-            desc="From opening the page to your first spoken correction takes under a minute."
-          />
-          <ol className="steps">
-            {STEPS.map(({ n, title, desc, Icon }) => (
-              <li key={n} className="card step">
-                <div className="step-top">
-                  <span className="icon-tile">
-                    <Icon size={20} />
-                  </span>
-                  <span className="step-n">{n}</span>
-                </div>
-                <h3>{title}</h3>
-                <p>{desc}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        {/* ── FEATURES ── */}
-        <section className="section" id="features">
-          <SectionHeader
-            eyebrow="Features"
-            title="Everything a coach would watch for"
-            desc="Built for people training alone: the feedback a good trainer gives, delivered the instant you need it."
-          />
-          <div className="feature-grid">
-            {FEATURES.map(({ title, desc, Icon }) => (
-              <article key={title} className="card feature-card">
-                <span className="icon-tile">
-                  <Icon size={20} />
-                </span>
-                <h3>{title}</h3>
-                <p>{desc}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        {/* ── EXERCISES ── */}
-        <section className="section" id="exercises">
-          <SectionHeader
-            eyebrow="Exercises"
-            title="Five movements, each with its own detector"
-            desc="Every exercise is tuned to the joints and angles that define good form for that movement."
-          />
-          <div className="exercise-grid">
-            {EXERCISES.map((ex) => (
-              <article key={ex.kind} className="card exercise-card">
-                <div className="exercise-visual">
-                  <PoseIllustration kind={ex.kind} />
-                </div>
-                <div className="exercise-body">
-                  <h3>{ex.name}</h3>
-                  <ul className="chip-row">
-                    {ex.checks.map((c) => (
-                      <li key={c}>{c}</li>
-                    ))}
-                  </ul>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        {/* ── PERFORMANCE ── */}
-        <section className="section" id="speed">
-          <div className="perf-layout">
-            <div className="perf-intro">
+        {/* Regular page content scrolls up over the 3D stage. */}
+        <div className="after" data-after>
+          <section className="after-section" id="speed" aria-labelledby="speed-title">
+            <div className="after-intro" data-reveal>
               <span className="eyebrow">Fast by design</span>
-              <h2 className="section-title">Built to feel instant, even on a free server</h2>
-              <p className="section-desc">
-                The pipeline was designed around one rule: nothing heavy should ever sit between your
-                movement and the feedback.
+              <h2 id="speed-title">Built to feel instant, even on a free server.</h2>
+              <p className="lead">
+                One rule shaped the pipeline: nothing heavy sits between your movement and the
+                feedback.
               </p>
-              <div className="perf-stat">
-                <strong>&lt; 50 ms</strong>
-                <span>typical server inference per frame</span>
-              </div>
             </div>
-            <ul className="perf-list">
-              {PERF.map(({ Icon, title, desc }) => (
-                <li key={title} className="card perf-item">
-                  <span className="icon-tile">
-                    <Icon size={20} />
+            <ul className="perf-list" data-reveal>
+              {PERF.map(({ value, unit, title, desc }) => (
+                <li key={title} className="panel perf-item">
+                  <span className="perf-stat">
+                    <b>{value}</b>
+                    <small>{unit}</small>
                   </span>
                   <div>
                     <h3>{title}</h3>
@@ -306,86 +261,70 @@ export default function LandingPage() {
                 </li>
               ))}
             </ul>
-          </div>
-        </section>
+          </section>
 
-        {/* ── FAQ ── */}
-        <section className="section" id="faq">
-          <SectionHeader eyebrow="FAQ" title="Questions, answered" />
-          <div className="faq-list">
-            {FAQ.map((item) => (
-              <details key={item.q} className="faq-item">
-                <summary>
-                  <span>{item.q}</span>
-                  <span className="faq-plus" aria-hidden="true" />
-                </summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
-          </div>
-        </section>
+          <section className="after-section stack" aria-label="Built with" data-reveal>
+            <span className="eyebrow">Built with</span>
+            <ul className="chips chips--lg">
+              {STACK.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          </section>
 
-        {/* ── CTA ── */}
-        <section className="section section--cta" id="start">
-          <div className="cta-card">
-            <span className="eyebrow">Ready when you are</span>
-            <h2 className="cta-title">Your next set, coached.</h2>
-            <p className="section-desc">
-              Open the coach, allow your camera, and get your first correction within the first rep.
-            </p>
-            <div className="cta-row">
-              <Link href="/coach" className="btn-primary btn-lg">
-                Start a workout
-                <ArrowRight size={16} />
-              </Link>
-              <a
-                href="https://github.com/Antra1705/PosePulse"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-ghost btn-lg"
-              >
-                <Github size={16} />
-                View source
-              </a>
+          <section className="after-section" id="faq" aria-labelledby="faq-title">
+            <div className="after-intro" data-reveal>
+              <span className="eyebrow">FAQ</span>
+              <h2 id="faq-title">Questions, answered.</h2>
             </div>
-          </div>
-        </section>
+            <div className="faq-list" data-reveal>
+              {FAQ.map((item) => (
+                <details key={item.q} className="faq-item">
+                  <summary>
+                    <span>{item.q}</span>
+                    <span className="faq-plus" aria-hidden="true" />
+                  </summary>
+                  <p>{item.a}</p>
+                </details>
+              ))}
+            </div>
+          </section>
 
-        {/* ── FOOTER ── */}
-        <footer className="footer">
-          <div className="footer-top">
-            <div className="footer-brand">
-              <Logo />
-              <p>Real-time AI gym coach. Built by a human, backed by data.</p>
-              <p className="footer-open">
-                Open to opportunities in ML engineering, computer vision and AI product roles.
-              </p>
+          <footer className="footer" data-reveal>
+            <div className="footer-top">
+              <div className="footer-brand">
+                <Logo />
+                <p>Real-time AI gym coach. Built by a human, backed by data.</p>
+                <p className="footer-open">
+                  Open to opportunities in ML engineering, computer vision and AI product roles.
+                </p>
+              </div>
+              <div className="footer-col">
+                <span>Product</span>
+                <a href="#track">How it works</a>
+                <a href="#squat">Exercises</a>
+                <a href="#coach">Coaching</a>
+                <a href="#faq">FAQ</a>
+              </div>
+              <div className="footer-col">
+                <span>Connect</span>
+                <a href="https://www.linkedin.com/in/antra-dev/" target="_blank" rel="noopener noreferrer">
+                  <Linkedin size={15} /> LinkedIn
+                </a>
+                <a href="https://github.com/Antra1705" target="_blank" rel="noopener noreferrer">
+                  <Github size={15} /> GitHub
+                </a>
+                <a href="mailto:antra.1705@gmail.com">
+                  <Mail size={15} /> Email
+                </a>
+              </div>
             </div>
-            <div className="footer-col">
-              <span>Product</span>
-              <a href="#how">How it works</a>
-              <a href="#features">Features</a>
-              <a href="#exercises">Exercises</a>
-              <a href="#faq">FAQ</a>
+            <div className="footer-bottom">
+              <span>© {new Date().getFullYear()} PosePulse</span>
+              <Link href="/coach">Open the coach</Link>
             </div>
-            <div className="footer-col">
-              <span>Connect</span>
-              <a href="https://www.linkedin.com/in/antra-dev/" target="_blank" rel="noopener noreferrer">
-                <Linkedin size={15} /> LinkedIn
-              </a>
-              <a href="https://github.com/Antra1705" target="_blank" rel="noopener noreferrer">
-                <Github size={15} /> GitHub
-              </a>
-              <a href="mailto:antra.1705@gmail.com">
-                <Mail size={15} /> Email
-              </a>
-            </div>
-          </div>
-          <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} PosePulse</span>
-            <Link href="/coach">Open the coach →</Link>
-          </div>
-        </footer>
+          </footer>
+        </div>
       </main>
     </>
   );

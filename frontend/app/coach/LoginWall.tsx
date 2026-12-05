@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { type User, login, wakeBackend } from "../../lib/api";
-import { ArrowRight, Spinner } from "../../components/Icons";
+import { Spinner } from "../../components/Icons";
 import { LogoMark } from "../../components/Logo";
 
 type Backend = "waking" | "online" | "offline";
@@ -39,7 +39,7 @@ export default function LoginWall({ onLogin }: { onLogin: (user: User) => void }
         setBackend(h ? "online" : "offline");
         if (!h) {
           throw new Error(
-            "The coach server isn't responding yet. It may be waking from sleep — wait a few seconds and try again.",
+            "The coach server isn't responding yet. It may be waking from sleep. Wait a few seconds and try again.",
           );
         }
       }
@@ -69,14 +69,15 @@ export default function LoginWall({ onLogin }: { onLogin: (user: User) => void }
 
   return (
     <>
-      <div className="ambient" aria-hidden="true" />
       <main id="main" className="login-wrap">
-        <form className="login-card card" onSubmit={handleSubmit} noValidate>
+        <form className="login-card panel" onSubmit={handleSubmit} noValidate>
           <Link href="/" className="back">
-            ← Back to home
+            Back to home
           </Link>
           <LogoMark size={44} />
-          <h1>Welcome to the coach</h1>
+          <h1>
+            Welcome to <em>the coach.</em>
+          </h1>
           <p>Pick a name so your workouts are saved. No password needed.</p>
 
           <div className="field">
@@ -104,7 +105,7 @@ export default function LoginWall({ onLogin }: { onLogin: (user: User) => void }
 
           <button
             type="submit"
-            className="btn-primary btn-block"
+            className="btn btn--primary btn--lg btn--block"
             disabled={loading || !username.trim()}
           >
             {loading ? (
@@ -113,7 +114,7 @@ export default function LoginWall({ onLogin }: { onLogin: (user: User) => void }
               </>
             ) : (
               <>
-                Start session <ArrowRight size={16} />
+                Start session
               </>
             )}
           </button>
